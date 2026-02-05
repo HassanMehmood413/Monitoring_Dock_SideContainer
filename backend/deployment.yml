@@ -1,0 +1,64 @@
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: ai400-401-deployment
+  namespace: ai400-401
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ai400-401-app
+  template:
+    metadata:
+      labels:
+        app: ai400-401-app
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: ai400-401-container
+          image: hm413/argus_agent:latest
+          ports:
+            - containerPort: 8080
+              name: http
+          volumeMounts:
+            - name: log-volume
+              mountPath: /var/log/agent
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "200m"
+              memory: "256Mi"
+
+      initContainers:
+        - name: log-streamer
+          image: busybox:latest
+          restartPolicy: Always
+          command:
+            - sh
+            - -c
+            - |
+              echo "Sidecar started, waiting for log file..."
+              while [ ! -f /var/log/agent/requests.log ]; do
+                sleep 1
+              done
+              echo "Log file found! Streaming..."
+              tail -f /var/log/agent/requests.log
+          volumeMounts:
+            - name: log-volume
+              mountPath: /var/log/agent
+          resources:
+            requests:
+              cpu: "10m"
+              memory: "16Mi"
+            limits:
+              cpu: "50m"
+              memory: "32Mi"
+
+      volumes:
+        - name: log-volume
+          emptyDir: {}
